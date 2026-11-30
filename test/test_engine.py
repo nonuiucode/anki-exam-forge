@@ -498,6 +498,79 @@ class TestAnkiExamForgeEngine(unittest.TestCase):
         self.assertEqual(res_full["mnemonic_coverage"], 1.0)
         self.assertFalse(any(w["code"] == "missing_mnemonic" for w in res_full["warnings"]))
 
+    def test_explanation_media_back_only_roundtrip(self) -> None:
+        png_bytes = (
+            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+            b"\x08\x06\x00\x00\x00\x1f\x15c4\x00\x00\x00\rIDATx\x9cc```\x00\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            media_dir = tmp_dir / "media"
+            media_dir.mkdir()
+            (media_dir / "front_ecg.png").write_bytes(png_bytes)
+            (media_dir / "back_lv_zones.png").write_bytes(png_bytes)
+
+            deck = {
+                "deck_name": "BackDiagramTest",
+                "cards": [
+                    {
+                        "card_id": "ecg-post-wall",
+                        "card_type": "mcq",
+                        "stem": "V1/V2 R波高大且T波正向提示哪一壁心梗？",
+                        "options": ["A. 前壁", "B. 下壁", "C. 后壁", "D. 侧壁"],
+                        "answer": "C",
+                        "explanation": "后壁面向左室后壁，与V1/V2导联方向相反，镜面投射呈R波增高与正向T波。",
+                        "mnemonic": "【小故事】正后壁照镜子，V1/V2反向看把原本倒置的T波看成了负负得正。",
+                        "topic": "心电图",
+                        "media": ["front_ecg.png"],
+                        "explanation_media": ["back_lv_zones.png"],
+                    }
+                ],
+            }
+            val = validate_deck(deck, media_dir=str(media_dir))
+            self.assertTrue(val["valid"])
+            self.assertEqual(val["mnemonic_coverage"], 1.0)
+
+            apkg_path = tmp_dir / "out.apkg"
+            build_res = build_apkg(deck, str(apkg_path), media_dir=str(media_dir))
+            self.assertEqual(build_res["media_count"], 2)
+
+            insp = inspect_apkg(str(apkg_path))
+            card = insp["cards"][0]
+            self.assertEqual(card["media"], ["front_ecg.png"])
+            self.assertEqual(card["explanation_media"], ["back_lv_zones.png"])
+            self.assertNotIn("ef-exp-media", card["explanation"])
+
+            # Verify raw SQLite fields separate Media (front) vs Explanation (back diagram)
+            self.assertIn("front_ecg.png", card["fields"]["Media"])
+            self.assertNotIn("back_lv_zones.png", card["fields"]["Media"])
+            self.assertIn("ef-exp-media", card["fields"]["Explanation"])
+            self.assertIn("back_lv_zones.png", card["fields"]["Explanation"])
+
+            # Apply mnemonic with story technique + extra explanation_media
+            (media_dir / "extra_story.png").write_bytes(png_bytes)
+            patched_apkg = tmp_dir / "patched.apkg"
+            mne = apply_mnemonics(
+                str(apkg_path),
+                [
+                    {
+                        "card_id": "ecg-post-wall",
+                        "technique": "story",
+                        "mnemonic": "后壁躲在心脏背面照镜子，V1/V2从前面看正好负负得正。",
+                        "explanation_media": ["extra_story.png"],
+                    }
+                ],
+                out_apkg_path=str(patched_apkg),
+                media_dir=str(media_dir),
+            )
+            self.assertEqual(mne["matched_count"], 1)
+            insp2 = inspect_apkg(str(patched_apkg))
+            self.assertIn("【小故事】", insp2["cards"][0]["mnemonic"])
+            self.assertEqual(
+                set(insp2["cards"][0]["explanation_media"]),
+                {"back_lv_zones.png", "extra_story.png"},
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

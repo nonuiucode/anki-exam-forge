@@ -21,9 +21,10 @@ Use whichever interface is available in your agent environment:
   7. `anki_diff_supplement` — diff lecture/PPT candidate cards against an existing `deck.json` or `.apkg`, keeping all original GUIDs intact and appending only genuinely new cards.
   8. `anki_apply_mnemonics` — write structured memory-technique mnemonics back into matching cards while keeping original GUIDs for zero-progress-loss Anki updates.
 
-- **Standalone CLI** (when installed via `--skill-only` or running without MCP):
+- **Standalone CLI** (when installed via `--dsh-workspace` or `--skill-only`, or running without MCP):
   - Pure Python (works directly from the skill folder, zero pip requirements for core `.apkg`/`.pptx`/`.docx` flow):
-    `python <skill-or-plugin-dir>/engine/cli.py <doctor|extract|freq|validate|build|inspect|diff|mnemonic> ...`
+    `python .agents/skills/anki-exam-forge/engine/cli.py <doctor|extract|freq|validate|build|inspect|diff|mnemonic> ...`
+  - Note for **DeepSeek Harness (`dsh`)**: DSH auto-discovers `.agents/skills/anki-exam-forge/SKILL.md` via its `skill` tool and natively inspects `.png`/`.jpg` exam scans & ECG strips via `read_image`.
   - Node.js wrapper (when running from the plugin repo):
     `node <plugin-dir>/server/cli.mjs <doctor|extract|freq|validate|build|inspect|diff|mnemonic> ...`
 
@@ -37,17 +38,23 @@ Use whichever interface is available in your agent environment:
 3. **Normalize each exam question** into structured JSON items containing:
    - `concept_key`: concise canonical concept name so differently worded questions testing the *same* underlying fact merge cleanly (e.g., `"桡神经损伤临床表现"`, `"胃食管反流病一线用药"`).
    - `card_type`: `"basic"` | `"mcq"` | `"cloze"`.
-   - `front` / `stem` / `text`, `options` (for `mcq`), `back` / `answer`, `explanation`, `topic`, `source_years` (e.g., `["2021", "2023"]`), and `media` (any diagram filenames).
+   - `front` / `stem` / `text`, `options` (for `mcq`), `back` / `answer`, `explanation`, `topic`, `source_years` (e.g., `["2021", "2023"]`), `media` (question-stem figures shown on front), and optional `explanation_media` (spoiler-free answer/memory diagrams shown strictly on card back).
 4. **Never count frequencies in your head**: pass the extracted items array/file to `anki_analyze_frequency` (choose `subjectPreset`: `clinical-medicine`, `postgrad-exam`, `law-exam`, or `general`) to generate the deterministic **Markdown frequency report** and prioritized `deck.json`.
+
+### Authoring Model Recommendation
+
+> **Keep deterministic parsing, frequency counting, validation, and `.apkg` packaging in scripts/MCP tools, while authoring `explanation` and `mnemonic` fields with the strongest high-reasoning / multimodal model available in your current environment** (e.g., `DeepSeek-V4.1-Flash` Max in DeepSeek Harness, or high-tier Gemini / Claude / GPT models in Antigravity / Claude Code / Codex). Honor any explicit workspace/user preference rule when present, and never block execution if a vendor-specific model name isn't available in another agent runtime.
 
 ### Phase 2: Card Authoring, AI Mnemonics, Validation & `.apkg` Packaging
 1. Before finalizing cards, consult:
-   - [Card Design Guide](./references/card-design-guide.md) — atomicity, cloze vs MCQ vs basic selection, diagram hygiene, and authoring concise initial mnemonics.
+   - [Card Design Guide](./references/card-design-guide.md) — atomicity, cloze vs MCQ vs basic selection, front `media` vs back-only `explanation_media`, and option-shuffle-safe explanations.
    - [Subject Presets](./references/subject-presets.md) — field conventions and tag hierarchies for clinical medicine, postgraduate/licensing exams, and STEM/humanities.
-   - [Mnemonic Playbook](./references/mnemonic-playbook.md) — structured memory techniques (`acronym`, `rhyme`, `homophone`, `mechanism`, `contrast`, `visual`, `loci`).
-2. **Author initial AI mnemonics during card generation (mandatory default)**:
-   - Do **not** leave `mnemonic` blank waiting for cards to become leeches: write a tailored, concise structured memory cue (`20–80` Chinese chars starting with `【口诀】`, `【对比辨析】`, `【机制推导】`, `【数值锚点】`, `【图像锚点】`, or `【谐音/首字母】`) directly inside every card's `mnemonic` field as you generate it, targeting `mnemonic_coverage == 1.0`.
-3. **Validate before packaging**: run `anki_validate_deck` (pass `mediaDir` if cards reference extracted figures). Fix any blocking errors (`invalid_cloze`, `missing_media`, `duplicate_card_id`, etc.), check that `mnemonic_coverage` is `1.0` (`missing_mnemonic_count == 0`), and consider splitting verbose cards flagged by warnings.
+   - [Mnemonic Playbook](./references/mnemonic-playbook.md) — memorability-first hooks (`story`, `pun`, `rhyme`/`acronym`, `intuition`/`mechanism`, `contrast`, `diagram`/`visual`).
+2. **Author memorability-first AI explanations & mnemonics**:
+   - Goal: **actually make the learner remember in 2 seconds** — do *not* rigidly force rhymes or stories onto every single card.
+   - Choose whichever hook works best for that card: classic proven rhymes (with phrase breakdowns), vivid absurd mini-stories (`【小故事】`), punchy homophone gags (`【谐音梗】`), 1-line "aha!" intuitive mechanisms (`【直觉秒懂】`), sharp side-by-side comparisons (`【对比辨析】`), or a clean schematic diagram attached to **`explanation_media`** (`【配图记忆】`) for spatial/localization questions.
+   - Write MCQ `explanation` paragraphs citing concept names rather than bare letters alone (e.g., `"室性心动过速……"` rather than `"D对"`), keeping `mnemonic_coverage == 1.0`.
+3. **Validate before packaging**: run `anki_validate_deck` (pass `mediaDir` if cards reference `media` or `explanation_media` figures). Fix any blocking errors (`invalid_cloze`, `missing_media`, `duplicate_card_id`, etc.), verify `mnemonic_coverage == 1.0`, and refine verbose cards flagged by warnings.
 4. **Build the `.apkg`**: run `anki_build_apkg` (`subdeckStrategy: "tier"` places cards into `01-高频必背`, `02-中频常考`, `03-真题常规`, `04-课件补充`, sorted so the highest-frequency past-exam cards surface first in Anki's `due` queue).
 
 ### Phase 3: Lecture PPT / Notes Incremental Supplement (Exam Score Booster)
@@ -63,6 +70,6 @@ Once past-exam high-yield cards form the passing baseline, use lecture slides (`
 ### Phase 4: Stuck / Leech Card Mnemonic Upgrade & Repair
 When a user exports their active Anki deck (with scheduling info, or check **"Support older Anki versions / 兼容旧版 Anki"** when exporting `.apkg`) or points to stubborn items:
 1. Run `anki_inspect_apkg` with `tagFilter: "leech"` and/or `minLapses: 3` (or `query` for specific keywords) to isolate cards whose initial cues failed to stick.
-2. Apply [Mnemonic Playbook](./references/mnemonic-playbook.md) to upgrade or replace weak cues with sharper memory hooks (`acronym`, `rhyme`, `homophone`, `mechanism`, `contrast`, `visual`, `loci`) specifically targeting *why* the user confuses that card.
-3. Write the hooks into the `Mnemonic` field via `anki_apply_mnemonics` (`updateOnly: true` emits a lightweight surgical update `.apkg` containing only patched cards with their **exact original GUIDs**).
+2. Apply [Mnemonic Playbook](./references/mnemonic-playbook.md) to upgrade weak cues with sharper memorability-first hooks (`story`, `pun`, `rhyme`, `intuition`, `contrast`, `diagram` + optional `explanation_media` schematic) targeting *why* the user confuses that card.
+3. Write the hooks (and any `explanation_media` diagram refs) into matching cards via `anki_apply_mnemonics` (`updateOnly: true` emits a lightweight surgical update `.apkg` containing only patched cards with their **exact original GUIDs**).
 4. Remind the user: mnemonics solve **initial encoding** for stubborn items; Anki spaced repetition maintains **long-term retrievability** — keep reviewing the updated card normally.

@@ -14,7 +14,7 @@ A closed-loop **Antigravity plugin**, **MCP server**, and **universal cross-plat
      - `ExamForge-Basic` (Q&A cards)
      - `ExamForge-MCQ` (Interactive click-to-highlight options + rationale on back)
      - `ExamForge-Cloze` (Multi-cloze `{{c1::...}}` / `{{c2::...}}` card expansion)
-   - Orders `cards.due` so high-frequency past-exam concepts appear first, bundles referenced images, **mandates tailored AI mnemonics during initial card generation** (checked via `validate` `mnemonic_coverage`), and assigns deterministic `guid`s so future updates apply **in place** without losing Anki review history.
+   - Orders `cards.due` so high-frequency past-exam concepts appear first, bundles front question images (`media`) cleanly apart from spoiler-free back-only schematic diagrams (`explanation_media`), **authors high-retention AI mnemonics & option-shuffle-safe explanations during card generation** (verified via `validate` `mnemonic_coverage`), and assigns deterministic `guid`s so future updates apply **in place** without losing Anki review history.
    - `inspect` reads `.apkg` archives (preferring `collection.anki21` over `collection.anki2`), extracts media, and filters by tag (`leech`), deck, keyword, or `minLapses`.
 3. **Lecture PPT / Notes Incremental Supplement (Zero Duplicates)**
    - `diff` compares candidate cards from lecture slides/notes against an existing `deck.json` or `.apkg` using canonical key matching + hybrid bigram Jaccard similarity — skipping exact duplicates, surfacing near-duplicates (with optional `--merge-near` enrichment), and appending only genuinely new cards into `04-课件补充` while preserving every existing `guid`.
@@ -48,15 +48,22 @@ A closed-loop **Antigravity plugin**, **MCP server**, and **universal cross-plat
 # 1. Install as an Antigravity global plugin (~/.gemini/config/plugins/anki-exam-forge/)
 node scripts/install.mjs --antigravity-global
 
-# 2. Or install into a specific workspace (.agents/plugins/anki-exam-forge/)
+# 2. Or install into an Antigravity workspace (.agents/plugins/anki-exam-forge/)
 node scripts/install.mjs --antigravity-workspace /path/to/workspace
 
-# 3. Or install as a self-contained universal Skill (includes engine/ for Claude Code / Codex / OpenCode)
+# 3. DeepSeek Harness (dsh): clone from Git and install self-contained skill + Python engine
+git clone https://github.com/nonuiucode/anki-exam-forge.git
+cd anki-exam-forge
+node scripts/install.mjs --dsh-workspace /path/to/your-dsh-workspace
+
+# 4. Or install as a self-contained universal Skill (includes engine/ for Claude Code / Codex / OpenCode)
 node scripts/install.mjs --skill-only ~/.agents/skills
 
-# 4. Or print portable MCP JSON config for Claude Code / Cursor / Gemini CLI / Codex
+# 5. Or print portable MCP JSON config for Claude Code / Cursor / Gemini CLI / Codex
 node scripts/install.mjs --print-mcp
 ```
+
+> **Windows DeepSeek Harness Tip:** `dsh` discovers `<workspace>/.agents/skills/anki-exam-forge/SKILL.md` automatically and inspects exam/diagram images natively via `read_image`. If Windows `windows-acl` restricts `pwsh` inside a secondary drive (e.g., `D:\`), place your DSH workspace under `%USERPROFILE%\...` or invoke `python .agents/skills/anki-exam-forge/engine/cli.py` outside the restricted drive.
 
 Run diagnostics:
 

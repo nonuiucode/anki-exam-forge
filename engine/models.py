@@ -291,6 +291,9 @@ def normalize_card(raw: dict[str, Any], idx: int = 0) -> dict[str, Any]:
     )
     source_years = coerce_source_years(raw.get("source_years") if raw.get("source_years") is not None else raw.get("years"))
     media = coerce_media_list(raw.get("media") or raw.get("images") or raw.get("attachments"))
+    explanation_media = coerce_media_list(
+        raw.get("explanation_media") or raw.get("back_media") or raw.get("explanationMedia")
+    )
 
     raw_tags = raw.get("tags") or []
     if isinstance(raw_tags, str):
@@ -318,6 +321,7 @@ def normalize_card(raw: dict[str, Any], idx: int = 0) -> dict[str, Any]:
         "source_years": source_years,
         "tags": tags,
         "media": media,
+        "explanation_media": explanation_media,
         "subdeck": subdeck,
         "mnemonic": mnemonic,
         "explanation": explanation,
@@ -462,7 +466,11 @@ CARD_CSS = """
   margin-top: 12px;
   text-align: center;
 }
-.ef-media img, .ef-wrap img {
+.ef-exp-media {
+  margin-top: 10px;
+  text-align: center;
+}
+.ef-media img, .ef-exp-media img, .ef-wrap img {
   max-width: 100%;
   height: auto;
   border-radius: 6px;

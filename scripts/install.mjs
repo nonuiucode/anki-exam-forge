@@ -6,6 +6,7 @@
  *   node scripts/install.mjs [--print-mcp]
  *   node scripts/install.mjs --antigravity-global
  *   node scripts/install.mjs --antigravity-workspace <dir>
+ *   node scripts/install.mjs --dsh-workspace <dir>
  *   node scripts/install.mjs --skill-only <skills-dir>
  */
 
@@ -62,6 +63,12 @@ function parseArgs(argv) {
       if (!opts.targetDir) {
         throw new Error('--antigravity-workspace requires a directory path');
       }
+    } else if (arg === '--dsh-workspace') {
+      opts.mode = 'dsh-workspace';
+      opts.targetDir = argv[++i] || '';
+      if (!opts.targetDir) {
+        throw new Error('--dsh-workspace requires a DeepSeek Harness workspace directory path');
+      }
     } else if (arg === '--skill-only') {
       opts.mode = 'skill-only';
       opts.targetDir = argv[++i] || '';
@@ -87,6 +94,7 @@ function printHelp() {
     '  --print-mcp                     Print MCP JSON snippets & skill install examples (default)',
     '  --antigravity-global            Install plugin into ~/.gemini/config/plugins/anki-exam-forge/',
     '  --antigravity-workspace <dir>   Install plugin into <dir>/.agents/plugins/anki-exam-forge/',
+    '  --dsh-workspace <dir>           Install self-contained skill for DeepSeek Harness into <dir>/.agents/skills/anki-exam-forge/',
     '  --skill-only <dir>              Install self-contained Skill + Python engine into <dir>/anki-exam-forge/',
     '  -h, --help                      Show this help message',
   ].join('\n'));
@@ -150,6 +158,7 @@ function buildMcpPayload() {
     clients: {
       antigravityGlobalPlugin: 'node scripts/install.mjs --antigravity-global',
       antigravityWorkspacePlugin: 'node scripts/install.mjs --antigravity-workspace <workspace-dir>',
+      dshWorkspaceSkill: 'node scripts/install.mjs --dsh-workspace <dsh-workspace-dir>',
       claudeCodeMcp: `claude mcp add anki-exam-forge -- node "${mcpServerPath}"`,
       cursorMcp: 'Copy `mcpServers` above into .cursor/mcp.json',
       geminiCliMcp: 'Merge `mcpServers` above into ~/.gemini/settings.json',
@@ -168,6 +177,18 @@ async function main() {
   }
   if (opts.mode === 'print-mcp') {
     console.log(JSON.stringify(buildMcpPayload(), null, 2));
+    return 0;
+  }
+  if (opts.mode === 'dsh-workspace') {
+    const skillsRoot = join(resolve(opts.targetDir), '.agents', 'skills');
+    const info = await installSkillOnly(skillsRoot);
+    console.log([
+      `Installed DeepSeek Harness skill anki-exam-forge -> ${info.destDir}`,
+      `- Skill guide: ${info.skillFile}`,
+      `- Standalone engine CLI: python "${info.engineCli}" doctor`,
+      '- DSH tip: DeepSeek Harness discovers .agents/skills/anki-exam-forge/SKILL.md automatically.',
+      '  On Windows, prefer a user-owned workspace (e.g. %USERPROFILE%\\...) if Windows ACL sandbox restricts shell runs on a secondary drive.',
+    ].join('\n'));
     return 0;
   }
   if (opts.mode === 'skill-only') {

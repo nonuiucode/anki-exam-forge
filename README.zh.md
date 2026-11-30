@@ -14,7 +14,7 @@
      - `ExamForge-Basic`（问答题）
      - `ExamForge-MCQ`（选择题，正面支持轻量化点选交互，背面高亮答案与干扰项解析）
      - `ExamForge-Cloze`（多挖空填空题，自动解析 `{{c1::...}}`、`{{c2::...}}` 展开为独立卡片）
-   - 自动解析并打包附图媒体，按 `past_exam` 优先、考频降序排列 `cards.due`，导入即先刷高频必背考点。**默认在制卡阶段即为每张卡片编写精炼的 AI 记忆法助记**（`validate` 会统计 `mnemonic_coverage` 助记覆盖率并提示缺漏）。
+   - 自动解析并打包附图媒体：题干原图放正面 `media`，原理/空间示意图可放背面 `explanation_media`（翻面才显示，零剧透）；按 `past_exam` 优先、考频降序排列 `cards.due`，导入即先刷高频必背考点。**默认在制卡阶段即为每张卡片编写高留存 AI 记忆法助记与防乱序分段解析**（`validate` 会统计 `mnemonic_coverage` 助记覆盖率并提示缺漏）。
    - 每张卡拥有基于 `card_id` 的稳定 `guid`，配合 `inspect`（自动优先读取 `collection.anki21` 并提示新格式重导出说明）可无缝读写现有 `.apkg`。
 3. **老师课件 PPT / 讲义增量补卡（零重复、不丢进度）**
    - `diff` 基于规范化考点名与混合 bigram 相似度算法，将课件候选题与现有 `deck.json` 或 `.apkg` 逐条比对：跳过完全重复、标出高度相似题（可选 `--merge-near` 原地补充解析）、仅新增真正缺漏的知识点到 `04-课件补充`，**原卡片 `guid` 100% 保持不变**。
@@ -48,15 +48,22 @@
 # 1. 安装为 Antigravity 全局插件（~/.gemini/config/plugins/anki-exam-forge/）
 node scripts/install.mjs --antigravity-global
 
-# 2. 或安装到指定工作区（<workspace>/.agents/plugins/anki-exam-forge/）
+# 2. 或安装到 Antigravity 指定工作区（<workspace>/.agents/plugins/anki-exam-forge/）
 node scripts/install.mjs --antigravity-workspace /path/to/workspace
 
-# 3. 或仅安装跨平台独立 Skill（含内置 Python 引擎，适合 Claude Code / Codex / OpenCode 等纯 Skill 环境）
+# 3. DeepSeek Harness (dsh) 用户：直接从 Git 仓库安装自包含技能 + Python 引擎到 DSH 工作区
+git clone https://github.com/nonuiucode/anki-exam-forge.git
+cd anki-exam-forge
+node scripts/install.mjs --dsh-workspace /path/to/your-dsh-workspace
+
+# 4. 或仅安装跨平台独立 Skill（含内置 Python 引擎，适合 Claude Code / Codex / OpenCode 等环境）
 node scripts/install.mjs --skill-only ~/.agents/skills
 
-# 4. 或打印适配 Claude Code / Cursor / Gemini CLI / Codex 的 MCP JSON 配置
+# 5. 或打印适配 Claude Code / Cursor / Gemini CLI / Codex 的 MCP JSON 配置
 node scripts/install.mjs --print-mcp
 ```
+
+> **Windows DeepSeek Harness 提示**：DSH 会自动发现工作区内 `.agents/skills/anki-exam-forge/SKILL.md` 并原生支持 `read_image` 看图。若将 DSH 工作区放在非系统盘（如 `D:\...`）且遇到 `windows-acl` 沙箱拒绝运行 `pwsh`，建议把 DSH 工作区建在用户目录下（如 `%USERPROFILE%\dsh-workspace`），或在受控终端手动执行 `python .agents/skills/anki-exam-forge/engine/cli.py`。
 
 运行环境自检：
 

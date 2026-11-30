@@ -29,6 +29,7 @@ from .models import (
 )
 
 _IMG_SRC_RE = re.compile(r'<img\b[^>]*\bsrc=["\']([^"\']+)["\']', re.IGNORECASE)
+_EXP_MEDIA_DIV_RE = re.compile(r'<div\s+class="ef-exp-media"[^>]*>[\s\S]*?</div>', re.IGNORECASE)
 _CLOZE_ORD_RE = re.compile(r"\{\{c(\d+)::", re.DOTALL)
 _EF_OPT_RE = re.compile(
     r'<div\s+class="ef-opt"[^>]*>\s*<span\s+class="ef-opt-key">(.*?)</span>\s*<span\s+class="ef-opt-body">(.*?)</span>\s*</div>',
@@ -404,7 +405,23 @@ def build_apkg(
                 card_copy[text_key] = rewritten
                 inline_media_names.update(found)
 
-        # Build Media field from card["media"] entries not already inline
+        # Build back-only Explanation / Extra media HTML without putting it on question front Media
+        exp_media_tags_html: list[str] = []
+        for emref in card.get("explanation_media") or []:
+            safe_ename = register_media(emref)
+            if safe_ename not in inline_media_names:
+                exp_media_tags_html.append(f'<img src="{html.escape(safe_ename, quote=True)}">')
+        if exp_media_tags_html:
+            exp_block_html = f'<div class="ef-exp-media">{"".join(exp_media_tags_html)}</div>'
+            if ctype == "cloze":
+                prev_extra = str(card_copy.get("extra") or card_copy.get("explanation") or "").strip()
+                card_copy["extra"] = f"{prev_extra}{exp_block_html}" if prev_extra else exp_block_html
+                card_copy["explanation"] = card_copy["extra"]
+            else:
+                prev_exp = str(card_copy.get("explanation") or "").strip()
+                card_copy["explanation"] = f"{prev_exp}{exp_block_html}" if prev_exp else exp_block_html
+
+        # Build Media field from card["media"] entries not already inline (question front only)
         media_tags_html: list[str] = []
         for mref in card.get("media") or []:
             safe_name = register_media(mref)
@@ -663,13 +680,27 @@ def inspect_apkg(
         else:
             card_type = "basic"
 
+        # Separate front media (Stem/Front/Text/Options/Media) vs back-only explanation media (Explanation/Extra/Mnemonic)
+        front_field_names = ("Front", "Stem", "Text", "Options", "Media")
+        back_field_names = ("Explanation", "Extra", "Mnemonic")
+        front_vals = [fields_dict[k] for k in front_field_names if k in fields_dict] or raw_vals[:1]
+        back_vals = [fields_dict[k] for k in back_field_names if k in fields_dict]
+
         media_srcs: list[str] = []
-        for v in raw_vals:
+        for v in front_vals:
             media_srcs.extend(_IMG_SRC_RE.findall(v))
         media_unique: list[str] = []
         for ms in media_srcs:
             if ms not in media_unique:
                 media_unique.append(ms)
+
+        exp_media_srcs: list[str] = []
+        for v in back_vals:
+            exp_media_srcs.extend(_IMG_SRC_RE.findall(v))
+        exp_media_unique: list[str] = []
+        for ems in exp_media_srcs:
+            if ems not in media_unique and ems not in exp_media_unique:
+                exp_media_unique.append(ems)
 
         card_id = (fields_dict.get("CardID") or "").strip() or f"note-{guid}"
         topic = _html_field_to_plain_preserving_rich(fields_dict.get("Topic") or "")
@@ -713,6 +744,7 @@ def inspect_apkg(
             "source_kind": "ppt_supplement" if "source::ppt-supplement" in tags_list else "past_exam",
             "source_years": source_years,
             "media": media_unique,
+            "explanation_media": exp_media_unique,
             "fields": fields_dict,
         }
 
@@ -720,13 +752,15 @@ def inspect_apkg(
             rec["stem"] = _html_field_to_plain_preserving_rich(fields_dict.get("Stem") or "")
             rec["options"] = _parse_mcq_options_field(fields_dict.get("Options") or "")
             rec["answer"] = _html_field_to_plain_preserving_rich(fields_dict.get("Answer") or "")
-            rec["explanation"] = _html_field_to_plain_preserving_rich(fields_dict.get("Explanation") or "")
+            rec["explanation"] = _html_field_to_plain_preserving_rich(
+                _EXP_MEDIA_DIV_RE.sub("", fields_dict.get("Explanation") or "")
+            )
         elif card_type == "cloze":
             rec["text"] = _html_field_to_plain_preserving_rich(
                 fields_dict.get("Text") or (raw_vals[0] if raw_vals else "")
             )
             rec["extra"] = _html_field_to_plain_preserving_rich(
-                fields_dict.get("Extra") or (raw_vals[1] if len(raw_vals) > 1 else "")
+                _EXP_MEDIA_DIV_RE.sub("", fields_dict.get("Extra") or (raw_vals[1] if len(raw_vals) > 1 else ""))
             )
             rec["explanation"] = rec["extra"]
         else:
@@ -734,7 +768,9 @@ def inspect_apkg(
             back_val = fields_dict.get("Back") if "Back" in fields_dict else (raw_vals[1] if len(raw_vals) > 1 else "")
             rec["front"] = _html_field_to_plain_preserving_rich(front_val)
             rec["back"] = _html_field_to_plain_preserving_rich(back_val)
-            rec["explanation"] = _html_field_to_plain_preserving_rich(fields_dict.get("Explanation") or "")
+            rec["explanation"] = _html_field_to_plain_preserving_rich(
+                _EXP_MEDIA_DIV_RE.sub("", fields_dict.get("Explanation") or "")
+            )
 
         matched_cards.append(rec)
 

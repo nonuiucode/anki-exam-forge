@@ -185,10 +185,22 @@ test('install.mjs supports --print-mcp, --antigravity-workspace, and self-contai
     assert.equal(existsSync(join(skillsDir, 'anki-exam-forge', 'SKILL.md')), true);
     assert.equal(existsSync(skillCli), true);
 
+    const dshWsDir = join(tmpDir, 'dsh-ws');
+    await runFile(
+      process.execPath,
+      [join(REPO_ROOT, 'scripts', 'install.mjs'), '--dsh-workspace', dshWsDir],
+      { timeout: 20_000, windowsHide: true },
+    );
+    const dshSkillDir = join(dshWsDir, '.agents', 'skills', 'anki-exam-forge');
+    const dshCli = join(dshSkillDir, 'engine', 'cli.py');
+    assert.equal(existsSync(join(dshSkillDir, 'SKILL.md')), true);
+    assert.equal(existsSync(join(dshSkillDir, 'references', 'mnemonic-playbook.md')), true);
+    assert.equal(existsSync(dshCli), true);
+
     const py = resolvePythonSync();
     const { stdout: pyDocOut } = await runFile(
       py.bin,
-      [...py.prefix, skillCli, 'doctor'],
+      [...py.prefix, dshCli, 'doctor'],
       {
         env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' },
         timeout: 20_000,

@@ -1,5 +1,5 @@
 /**
- * mcp_server.mjs — Stdio JSON-RPC 2.0 MCP server for Anki Exam Forge (v1.0.0).
+ * mcp_server.mjs — Stdio JSON-RPC 2.0 MCP server for Anki Exam Forge (v1.2.0).
  *
  * Zero third-party npm dependencies over newline-delimited JSON on stdin/stdout.
  * Redirects console.log/info/debug/warn to stderr BEFORE importing adapter
@@ -19,7 +19,7 @@ console.warn = writeStderr;
 
 const { callMcpTool, listMcpTools } = await import('./adapter.mjs');
 
-const SERVER_INFO = { name: 'anki-exam-forge', version: '1.0.0' };
+const SERVER_INFO = { name: 'anki-exam-forge', version: '1.2.0' };
 const DEFAULT_PROTOCOL_VERSION = '2025-03-26';
 
 function writeMessage(msg) {

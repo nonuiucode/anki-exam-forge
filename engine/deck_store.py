@@ -23,6 +23,10 @@ _CLOZE_VALID_RE = re.compile(r"\{\{c([1-9]\d*)::.+?\}\}", re.DOTALL)
 _IMG_SRC_RE = re.compile(r'<img\b[^>]*\bsrc=["\']([^"\']+)["\']', re.IGNORECASE)
 
 _MNEMONIC_LABELS = {
+    "story": "小故事",
+    "pun": "谐音梗",
+    "intuition": "直觉秒懂",
+    "diagram": "配图记忆",
     "acronym": "口诀/缩略",
     "rhyme": "顺口溜",
     "homophone": "谐音联想",
@@ -183,7 +187,7 @@ def validate_deck(deck_data: dict[str, Any], media_dir: str | None = None) -> di
             })
 
         # Check media existence if media_dir is provided OR explicit path references appear
-        refs = list(card.get("media") or [])
+        refs = list(card.get("media") or []) + list(card.get("explanation_media") or [])
         for txt in (primary, answer, str(card.get("explanation") or ""), str(card.get("mnemonic") or "")):
             refs.extend(_IMG_SRC_RE.findall(txt))
         for mref in refs:
@@ -346,6 +350,12 @@ def diff_and_merge(
                         best_match["tags"].append(t)
                 if "source::ppt-supplement" not in best_match["tags"]:
                     best_match["tags"].append("source::ppt-supplement")
+                merged_exp_media = list(best_match.get("explanation_media") or [])
+                for em in cand.get("explanation_media") or []:
+                    if em not in merged_exp_media:
+                        merged_exp_media.append(em)
+                if merged_exp_media:
+                    best_match["explanation_media"] = merged_exp_media
             continue
 
         # 3. Genuinely new card from PPT / lecture supplement
@@ -514,6 +524,16 @@ def apply_mnemonics(
             if tech_tag and tech_tag not in tags:
                 tags.append(tech_tag)
         target["tags"] = tags
+
+        patch_exp_media = coerce_media_list(
+            patch.get("explanation_media") or patch.get("back_media") or patch.get("explanationMedia")
+        )
+        if patch_exp_media:
+            merged_em = list(target.get("explanation_media") or [])
+            for em in patch_exp_media:
+                if em not in merged_em:
+                    merged_em.append(em)
+            target["explanation_media"] = merged_em
 
         if target["card_id"] not in updated_ids:
             updated_ids.append(target["card_id"])
